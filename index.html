@@ -221,6 +221,9 @@ input[type=text]{border:1px solid var(--line);border-radius:10px;padding:8px 10p
       <div class="legend"><span class="a">Đủ 10 điều trở lên</span><span class="b">Chưa đủ</span></div></div>
     <div class="card"><h2>Biết ơn ai nhiều nhất</h2><div class="bars" id="catBars"></div></div>
     <div class="card"><h2>Hành động biết ơn</h2><div class="bars" id="actBars"></div></div>
+    <div class="card"><h2>Nhật ký hành động trong tháng</h2>
+      <div class="acts" id="logFilter" role="group" aria-label="Lọc theo loại"></div>
+      <div class="al" id="actLog"></div></div>
     <div class="card"><h2>Thời gian cho đội ngũ (phút)</h2><div class="bars" id="tmBars"></div></div>
   </section>
 
@@ -542,6 +545,24 @@ function bars(el,data,labels){
 }
 
 /* ---------- màn Tháng ---------- */
+let logType='all';
+function renderActLog(){
+  const y=state.month.getFullYear(),m=state.month.getMonth(),pid=state.viewPerson,pre=y+'-'+pad(m+1)+'-';
+  const rows=[];
+  Object.values(state.entries).filter(e=>e.person===pid&&String(e.day).startsWith(pre)).sort((a,b)=>a.day<b.day?-1:1).forEach(e=>{
+    (e.actions||[]).forEach(a=>rows.push({day:e.day,k:a.type,t:(ACTS[a.type]||a.type)+(a.who?' · '+a.who:'')+(a.note?' — '+a.note:'')}));
+    (e.team||[]).forEach(t=>rows.push({day:e.day,k:'team',t:'Đội ngũ · '+fmtMin(t.min)+' · '+(TEAMT[t.type]||t.type)+(t.n?' 1-'+(t.n>=5?'5+':t.n):'')+(t.who?' với '+t.who:'')+(t.did?' — '+t.did:'')+(t.val?' → '+t.val:'')}));
+  });
+  const f=$('logFilter');f.textContent='';
+  const opts=[['all','Tất cả'],...Object.entries(ACTS),['team','Đội ngũ']];
+  opts.forEach(([k,v])=>{const n=k==='all'?rows.length:rows.filter(r=>r.k===k).length;if(k!=='all'&&!n)return;
+    const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=v+' ('+n+')';b.setAttribute('aria-pressed',String(logType===k));b.onclick=()=>{logType=k;renderActLog()};f.appendChild(b)});
+  const box=$('actLog');box.textContent='';
+  const list=rows.filter(r=>logType==='all'||r.k===logType);
+  if(!list.length){const d=document.createElement('div');d.className='muted';d.textContent='Tháng này chưa ghi hành động nào.';box.appendChild(d);return}
+  list.forEach(r=>{const d=document.createElement('div');const sp=document.createElement('span');const [yy,mm,dd]=r.day.split('-');sp.textContent=dd+'/'+mm+' · '+r.t;d.appendChild(sp);box.appendChild(d)});
+}
+
 function renderMonth(){
   const y=state.month.getFullYear(),m=state.month.getMonth(),pid=state.viewPerson;
   $('mLabel').textContent='Tháng '+(m+1)+'/'+y;
@@ -560,7 +581,7 @@ function renderMonth(){
     el.textContent=d;if(c>0){const i=document.createElement('i');i.textContent=c;el.appendChild(i)}
     el.title=c+' điều';cal.appendChild(el);
   }
-  bars($('catBars'),s.cats,CATS);bars($('actBars'),s.actc,ACTS);bars($('tmBars'),s.tmc,TEAMT);
+  bars($('catBars'),s.cats,CATS);bars($('actBars'),s.actc,ACTS);renderActLog();bars($('tmBars'),s.tmc,TEAMT);
   const who=document.createElement('div');
 }
 $('mPrev').onclick=()=>{state.month=new Date(state.month.getFullYear(),state.month.getMonth()-1,1);renderMonth()};
