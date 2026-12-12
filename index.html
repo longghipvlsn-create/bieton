@@ -249,7 +249,7 @@ input[type=text]{border:1px solid var(--line);border-radius:10px;padding:8px 10p
 
 <script>
 const PEOPLE=[{id:'long',name:'Mai Tài Long',short:'Long'},{id:'trang',name:'Trương Thùy Trang',short:'Trang'},{id:'linh',name:'Nguyễn Ngọc Linh',short:'Linh'}];
-const CATS={thay:'Thầy cô',ban:'Bạn bè',hs:'Học sinh',giup:'Người giúp đỡ',gd:'Gia đình',khac:'Khác'};
+const CATS={thay:'Thầy cô',dongnghiep:'Đồng nghiệp',capduoi:'Cấp dưới',ban:'Bạn bè',hs:'Học sinh',giup:'Người giúp đỡ',gd:'Gia đình',khac:'Khác'};
 const ACTS={nhan:'Nhắn cảm ơn',qua:'Tặng quà',gap:'Gặp mặt',goi:'Gọi điện',cafe:'Cà phê'};
 const TEAMT={daotao:'Đào tạo',kemcap:'Kèm cặp',langnghe:'Lắng nghe',trochuyen:'Trò chuyện',giaoviec:'Họp / giao việc'};
 function fmtMin(m){m=Math.round(m||0);if(m<60)return m+' phút';const h=Math.floor(m/60),r=m%60;return h+' giờ'+(r?' '+r+' phút':'')}
@@ -266,10 +266,12 @@ state.viewPerson=state.me||'long';
 function guessCat(t){
   const s=t.toLowerCase();
   if(/(bán |bán hàng|lao công|bảo vệ|tài xế|shipper|xe ôm|grab|giao hàng|nhân viên|hàng xóm|người lạ|bác sĩ|y tá|người giúp|đã giúp đỡ tôi)/.test(s))return 'giup';
+  if(/(cấp dưới|nhân viên của|trong team|các em trong đội|team của|đội ngũ|trợ giảng)/.test(s))return 'capduoi';
   if(/(học sinh|các em|lớp \d|lớp 1\d)/.test(s))return 'hs';
   if(/(thầy|cô giáo|giáo viên|sếp|\bcô [A-ZÀ-Ỹa-zà-ỹ]+ đã dạy)/.test(s))return 'thay';
   if(/(bố|mẹ|\bba\b|\bmá\b|em gái|anh trai|chị gái|gia đình|vợ|chồng|bạn gái|người yêu|\bcon\b)/.test(s))return 'gd';
-  if(/(bạn|đồng nghiệp|anh em|đồng đội)/.test(s))return 'ban';
+  if(/(đồng nghiệp|đồng đội)/.test(s))return 'dongnghiep';
+  if(/(bạn|anh em)/.test(s))return 'ban';
   if(/(bản thân|chính mình)/.test(s))return 'khac';
   return 'khac';
 }
