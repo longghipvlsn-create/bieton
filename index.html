@@ -182,6 +182,7 @@ input[type=text]{border:1px solid var(--line);border-radius:10px;padding:8px 10p
       <div class="acts" id="actBtns"></div>
       <div class="row">
         <input type="text" id="actWho" placeholder="Với ai? Ví dụ: thầy Huy">
+        <input type="date" id="actDate" aria-label="Ngày diễn ra" style="border:1px solid var(--line);border-radius:10px;padding:7px 8px;background:var(--bg);max-width:150px">
       </div>
       <textarea id="actNote" style="min-height:64px;margin-top:8px" placeholder="Nội dung: đã nói gì, làm gì, cảm nhận của bạn hoặc của người ấy (không bắt buộc)"></textarea>
       <div class="row" style="margin-top:8px"><button class="btn" id="actAdd" type="button">Ghi lại</button></div>
@@ -408,7 +409,7 @@ function renderToday(){
   const al=$('actList');al.textContent='';
   state.actions.forEach((a,i)=>{
     const d=document.createElement('div');
-    const s=document.createElement('span');s.textContent=(ACTS[a.type]||a.type)+(a.who?' · '+a.who:'')+(a.note?' — '+a.note:'');
+    const s=document.createElement('span');s.textContent=(a.date&&a.date!==TODAY?a.date.split('-').reverse().slice(0,2).join('/')+' · ':'')+(ACTS[a.type]||a.type)+(a.who?' · '+a.who:'')+(a.note?' — '+a.note:'');
     const x=document.createElement('button');x.type='button';x.textContent='×';x.setAttribute('aria-label','Xóa hành động');
     x.onclick=()=>{state.actions.splice(i,1);state.dirty=true;renderToday()};
     d.append(s,x);al.appendChild(d);
@@ -430,10 +431,11 @@ $('addBtn').onclick=()=>{
   $('ta').value='';state.dirty=true;renderToday();updateLive();
 };
 $('actAdd').onclick=()=>{
-  state.actions.push({type:pickedAct,who:$('actWho').value.trim(),note:$('actNote').value.trim()});
-  $('actWho').value='';$('actNote').value='';state.dirty=true;renderToday();
+  const dt=$('actDate').value||TODAY;state.actions.push({type:pickedAct,who:$('actWho').value.trim(),note:$('actNote').value.trim(),date:dt});
+  $('actWho').value='';$('actNote').value='';$('actDate').value=TODAY;state.dirty=true;renderToday();
 };
 $('saveBtn').onclick=save;
+$('actDate').value=TODAY;$('actDate').max=TODAY;
 $('resplitBtn').onclick=()=>{const n=state.items.length;if(resplit()){renderToday();updateLive();$('saveMsg').textContent='Đã tách từ '+n+' thành '+state.items.length+' ý. Bấm "Lưu hôm nay".'}else $('saveMsg').textContent='Các ý đã được tách đúng.'};
 function renderTeam(){
   const box=$('team');if(!box)return;box.textContent='';
@@ -545,14 +547,27 @@ function bars(el,data,labels){
 }
 
 /* ---------- màn Tháng ---------- */
-let logType='all';
-function renderActLog(){
+let logType='all',logEdit=null;
+const ddmm=d=>{const p=String(d).split('-');return p[2]+'/'+p[1]};
+function logRows(){
   const y=state.month.getFullYear(),m=state.month.getMonth(),pid=state.viewPerson,pre=y+'-'+pad(m+1)+'-';
   const rows=[];
-  Object.values(state.entries).filter(e=>e.person===pid&&String(e.day).startsWith(pre)).sort((a,b)=>a.day<b.day?-1:1).forEach(e=>{
-    (e.actions||[]).forEach(a=>rows.push({day:e.day,k:a.type,t:(ACTS[a.type]||a.type)+(a.who?' · '+a.who:'')+(a.note?' — '+a.note:'')}));
-    (e.team||[]).forEach(t=>rows.push({day:e.day,k:'team',t:'Đội ngũ · '+fmtMin(t.min)+' · '+(TEAMT[t.type]||t.type)+(t.n?' 1-'+(t.n>=5?'5+':t.n):'')+(t.who?' với '+t.who:'')+(t.did?' — '+t.did:'')+(t.val?' → '+t.val:'')}));
+  Object.values(state.entries).filter(e=>e.person===pid).forEach(e=>{
+    (e.actions||[]).forEach((a,i)=>{const d=a.date||e.day;if(String(d).startsWith(pre))rows.push({day:e.day,date:d,kind:'act',i,k:a.type,o:a,t:(ACTS[a.type]||a.type)+(a.who?' · '+a.who:'')+(a.note?' — '+a.note:'')})});
+    if(String(e.day).startsWith(pre))(e.team||[]).forEach((t,i)=>rows.push({day:e.day,date:e.day,kind:'team',i,k:'team',o:t,t:'Đội ngũ · '+fmtMin(t.min)+' · '+(TEAMT[t.type]||t.type)+(t.n?' 1-'+(t.n>=5?'5+':t.n):'')+(t.who?' với '+t.who:'')+(t.did?' — '+t.did:'')+(t.val?' → '+t.val:'')}));
   });
+  return rows.sort((p,q)=>p.date<q.date?-1:p.date>q.date?1:0);
+}
+async function saveDayActs(day,actions,team){
+  const r=await rpc('app_save_actions',{p_person:state.me,p_pin:state.pin,p_day:day,p_actions:actions,p_team:team});
+  if(r!=='ok')throw new Error(r);
+  const key=day+'_'+state.me,e=state.entries[key]||(state.entries[key]={person:state.me,day,items:[],actions:[],team:[]});
+  e.actions=actions;e.team=team;
+  if(day===TODAY){state.actions=actions.map(x=>({...x}));state.team=team.map(x=>({...x}))}
+}
+function field(lbl,el){const w=document.createElement('label');w.style.cssText='display:grid;gap:4px;font-size:13px;color:var(--mute)';w.append(lbl,el);return w}
+function renderActLog(){
+  const rows=logRows(),mine=state.authed&&state.viewPerson===state.me;
   const f=$('logFilter');f.textContent='';
   const opts=[['all','Tất cả'],...Object.entries(ACTS),['team','Đội ngũ']];
   opts.forEach(([k,v])=>{const n=k==='all'?rows.length:rows.filter(r=>r.k===k).length;if(k!=='all'&&!n)return;
@@ -560,9 +575,52 @@ function renderActLog(){
   const box=$('actLog');box.textContent='';
   const list=rows.filter(r=>logType==='all'||r.k===logType);
   if(!list.length){const d=document.createElement('div');d.className='muted';d.textContent='Tháng này chưa ghi hành động nào.';box.appendChild(d);return}
-  list.forEach(r=>{const d=document.createElement('div');const sp=document.createElement('span');const [yy,mm,dd]=r.day.split('-');sp.textContent=dd+'/'+mm+' · '+r.t;d.appendChild(sp);box.appendChild(d)});
+  list.forEach(r=>{
+    const id=r.day+'|'+r.kind+'|'+r.i;
+    const d=document.createElement('div');
+    if(logEdit===id){
+      d.style.cssText='display:grid;gap:8px;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:10px;padding:10px';
+      const o={...r.o};const ins={};
+      if(r.kind==='act'){
+        const sel=document.createElement('select');Object.entries(ACTS).forEach(([k,v])=>{const op=document.createElement('option');op.value=k;op.textContent=v;if(o.type===k)op.selected=true;sel.appendChild(op)});ins.type=sel;
+        const dt=document.createElement('input');dt.type='date';dt.value=o.date||r.day;dt.max=TODAY;ins.date=dt;
+        const who=document.createElement('input');who.type='text';who.value=o.who||'';ins.who=who;
+        const note=document.createElement('textarea');note.value=o.note||'';note.style.minHeight='60px';ins.note=note;
+        d.append(field('Loại',sel),field('Ngày diễn ra',dt),field('Với ai',who),field('Nội dung',note));
+      }else{
+        const sel=document.createElement('select');Object.entries(TEAMT).forEach(([k,v])=>{const op=document.createElement('option');op.value=k;op.textContent=v;if(o.type===k)op.selected=true;sel.appendChild(op)});ins.type=sel;
+        const mn=document.createElement('input');mn.type='number';mn.min=1;mn.max=600;mn.value=o.min||'';ins.min=mn;
+        const nn=document.createElement('input');nn.type='number';nn.min=1;nn.max=50;nn.value=o.n||1;ins.n=nn;
+        const who=document.createElement('input');who.type='text';who.value=o.who||'';ins.who=who;
+        const did=document.createElement('textarea');did.value=o.did||'';ins.did=did;
+        const val=document.createElement('textarea');val.value=o.val||'';ins.val=val;
+        d.append(field('Hình thức',sel),field('Số phút',mn),field('Số người (1-n)',nn),field('Với ai',who),field('Đã làm gì',did),field('Kết quả, giá trị',val));
+      }
+      [...d.querySelectorAll('input,select,textarea')].forEach(x=>{x.style.cssText+='border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);font:inherit;color:inherit;width:100%'});
+      const msg=document.createElement('div');msg.className='muted';
+      const row=document.createElement('div');row.className='row';
+      const bS=document.createElement('button');bS.type='button';bS.className='btn pri';bS.textContent='Lưu sửa';
+      const bD=document.createElement('button');bD.type='button';bD.className='btn';bD.textContent='Xóa mục này';bD.style.color='#b3261e';
+      const bC=document.createElement('button');bC.type='button';bC.className='btn';bC.textContent='Hủy';
+      row.append(bS,bD,bC);d.append(row,msg);
+      const e=state.entries[r.day+'_'+state.me]||{actions:[],team:[]};
+      const run=async(mut)=>{const acts=(e.actions||[]).map(x=>({...x})),team=(e.team||[]).map(x=>({...x}));
+        bS.disabled=bD.disabled=true;msg.textContent='Đang lưu…';
+        try{mut(acts,team);await saveDayActs(r.day,acts,team);logEdit=null;renderAll()}catch(err){msg.textContent='Chưa lưu được, thử lại. ('+err.message+')';bS.disabled=bD.disabled=false}};
+      bS.onclick=()=>run((acts,team)=>{
+        if(r.kind==='act'){acts[r.i]={...acts[r.i],type:ins.type.value,date:ins.date.value||r.day,who:ins.who.value.trim(),note:ins.note.value.trim()}}
+        else{const m=parseInt(ins.min.value,10);if(!(m>0))throw new Error('số phút');team[r.i]={...team[r.i],type:ins.type.value,min:Math.min(m,600),n:Math.max(1,parseInt(ins.n.value,10)||1),who:ins.who.value.trim(),did:ins.did.value.trim(),val:ins.val.value.trim()}}
+      });
+      bD.onclick=()=>{if(bD.dataset.sure){run((acts,team)=>{(r.kind==='act'?acts:team).splice(r.i,1)})}else{bD.dataset.sure='1';bD.textContent='Bấm lần nữa để xóa'}};
+      bC.onclick=()=>{logEdit=null;renderActLog()};
+    }else{
+      const sp=document.createElement('span');sp.textContent=ddmm(r.date)+' · '+r.t;d.appendChild(sp);
+      if(mine){const ed=document.createElement('button');ed.type='button';ed.textContent='Sửa';ed.style.cssText='border:1px solid var(--line);border-radius:999px;padding:2px 10px;background:var(--card);color:var(--ink);cursor:pointer;font:inherit;font-size:13px;flex:none';
+        ed.onclick=()=>{logEdit=id;renderActLog()};d.appendChild(ed)}
+    }
+    box.appendChild(d);
+  });
 }
-
 function renderMonth(){
   const y=state.month.getFullYear(),m=state.month.getMonth(),pid=state.viewPerson;
   $('mLabel').textContent='Tháng '+(m+1)+'/'+y;
